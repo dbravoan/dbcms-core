@@ -194,7 +194,6 @@ final class BlockStyle
         return $options;
     }
 
-    /** @param mixed $values */
     private static function validateHtmlClass(mixed $values): void
     {
         if (! is_array($values) || ! array_is_list($values)) {
