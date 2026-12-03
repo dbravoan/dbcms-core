@@ -158,7 +158,7 @@ final class BlockStyle
     public static function htmlClassTokens(array $appearance): array
     {
         $values = $appearance['html_class'] ?? [];
-        if ($values === [] || $values === null) {
+        if ($values === []) {
             return [];
         }
         self::validateHtmlClass($values);
