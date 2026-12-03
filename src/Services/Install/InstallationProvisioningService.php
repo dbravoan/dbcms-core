@@ -17,7 +17,6 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Session;
 use Laravel\Passport\ClientRepository;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -61,20 +60,11 @@ final class InstallationProvisioningService implements InstallationProvisioningS
             $access = $this->access->provision();
             $logs[] = "Catálogo de permisos sincronizado: {$access['permissions']} permisos y {$access['roles']} roles base.";
             $logs[] = $withDemo ? 'Datos de demostración solicitados inicializados.' : 'Estructura base inicializada sin contenido de demostración.';
-            // The next HTTP request opens the same cookie with the database driver.
-            if (request()->hasSession() && config('session.driver') !== 'database') {
-                $activeSession = request()->session();
-                $databaseSession = Session::driver('database');
-                $databaseSession->setId($activeSession->getId());
-                $databaseSession->replace($activeSession->all());
-                $databaseSession->save();
-            }
             $this->environment->write([
-                'SESSION_DRIVER' => 'database',
                 'CACHE_STORE' => 'database',
                 'QUEUE_CONNECTION' => 'database',
             ]);
-            $logs[] = 'Sesiones, caché y cola configuradas para usar la base de datos.';
+            $logs[] = 'Caché y cola configuradas para usar la base de datos.';
 
             return new InstallationResultDTO(true, 'Aprovisionamiento completado con éxito.', $logs);
         } catch (\Throwable $error) {

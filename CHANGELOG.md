@@ -2,7 +2,7 @@
 
 ## 0.0.4
 
-- Conserva la sesión del operador cuando el asistente cambia al almacenamiento de sesiones en base de datos tras migrar.
+- El asistente conserva el `SESSION_DRIVER` del proyecto al migrar. Las instalaciones nuevas preparadas con `cms:setup` utilizan sesiones de archivo.
 
 ## 0.0.3
 

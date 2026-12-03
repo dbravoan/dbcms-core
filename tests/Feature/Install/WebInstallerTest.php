@@ -98,7 +98,8 @@ test('installer step 2 saves database credentials and redirects to step 3', func
         ->and(DB::connection('mysql')->getDatabaseName())->toBe(env('DB_DATABASE'));
 });
 
-test('installer step 3 runs provisioning migrations and seeds cleanly', function (): void {
+test('installer step 3 provisions the database and preserves the configured session driver', function (string $driver): void {
+    File::append(app()->environmentFilePath(), "\nSESSION_DRIVER={$driver}\n");
     $response = $this->postJson(route('install.run-migrations'), [
         'with_demo' => false,
     ]);
@@ -106,14 +107,10 @@ test('installer step 3 runs provisioning migrations and seeds cleanly', function
     $response->assertStatus(200);
     $response->assertJson(['success' => true]);
     $response->assertJsonStructure(['success', 'message', 'logs']);
-    $session = request()->session();
-    $database = app('session')->driver('database');
-    $database->flush();
-    $database->setId($session->getId());
-    $database->start();
-    expect($database->get('install.operator'))->toBe(hash('sha256', self::INSTALL_TOKEN))
-        ->and($database->token())->toBe($session->token());
-});
+    $stored = Dotenv\Dotenv::parse(File::get(app()->environmentFilePath()));
+    expect($stored['SESSION_DRIVER'])->toBe($driver);
+    $this->get(route('install.step4'))->assertOk();
+})->with(['file', 'redis']);
 
 test('installer offers demonstration data only when a valid project seeder is available', function (): void {
     config(['cms.demo_seeder' => null]);
