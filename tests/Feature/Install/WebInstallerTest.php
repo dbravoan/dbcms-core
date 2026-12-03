@@ -106,6 +106,13 @@ test('installer step 3 runs provisioning migrations and seeds cleanly', function
     $response->assertStatus(200);
     $response->assertJson(['success' => true]);
     $response->assertJsonStructure(['success', 'message', 'logs']);
+    $session = request()->session();
+    $database = app('session')->driver('database');
+    $database->flush();
+    $database->setId($session->getId());
+    $database->start();
+    expect($database->get('install.operator'))->toBe(hash('sha256', self::INSTALL_TOKEN))
+        ->and($database->token())->toBe($session->token());
 });
 
 test('installer offers demonstration data only when a valid project seeder is available', function (): void {

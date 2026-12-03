@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.4
+
+- Conserva la sesión del operador cuando el asistente cambia al almacenamiento de sesiones en base de datos tras migrar.
+
 ## 0.0.3
 
 - `appearance.html_class` escribe clases HTML del tema en secciones, columnas y bloques. Distinto de `appearance.classes` (presets tipados). Allowlist opcional en `cms.blocks.html_classes`. [Clases CSS del tema](docs/HOW_TO_THEME_HTML_CLASSES.md)
