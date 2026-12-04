@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.5
+
+- La migración de consentimientos declara las fechas de registro, revocación y caducidad como `DATETIME` para que MariaDB pueda crear la tabla con el modo estricto y los valores implícitos de `TIMESTAMP` activados.
+
 ## 0.0.4
 
 - El asistente conserva el `SESSION_DRIVER` del proyecto al migrar. Las instalaciones nuevas preparadas con `cms:setup` utilizan sesiones de archivo.

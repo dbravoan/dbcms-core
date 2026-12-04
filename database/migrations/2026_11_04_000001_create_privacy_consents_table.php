@@ -14,9 +14,9 @@ return new class extends Migration
             $table->uuid('id')->primary();
             $table->string('revision', 64);
             $table->json('preferences');
-            $table->timestamp('recorded_at');
-            $table->timestamp('revoked_at')->nullable();
-            $table->timestamp('expires_at')->index();
+            $table->dateTime('recorded_at');
+            $table->dateTime('revoked_at')->nullable();
+            $table->dateTime('expires_at')->index();
         });
     }
 
