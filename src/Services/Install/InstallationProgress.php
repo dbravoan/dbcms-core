@@ -80,7 +80,8 @@ final class InstallationProgress
      */
     public function exclusive(Closure $action): mixed
     {
-        $path = storage_path('installation-progress.lock');
+        $path = $this->path('progress.lock');
+        File::ensureDirectoryExists(dirname($path), 0700);
         if (is_link($path)) {
             throw new \RuntimeException('Lock de instalación inválido.');
         }
@@ -140,7 +141,7 @@ final class InstallationProgress
 
     public function clear(): void
     {
-        File::delete([storage_path('installation-draft.json'), storage_path('installation-progress.json')]);
+        File::delete([$this->path('draft.json'), $this->path('progress.json')]);
     }
 
     private function database(): string
@@ -153,7 +154,7 @@ final class InstallationProgress
     /** @return array<string,mixed> */
     private function read(string $type): array
     {
-        $path = storage_path('installation-'.$type.'.json');
+        $path = $this->path($type.'.json');
         if (! is_file($path)) {
             return [];
         }
@@ -164,6 +165,13 @@ final class InstallationProgress
     /** @param array<string,mixed> $data */
     private function write(string $type, array $data): void
     {
-        File::replace(storage_path('installation-'.$type.'.json'), Crypt::encryptString(json_encode($data, JSON_THROW_ON_ERROR)), 0600);
+        $path = $this->path($type.'.json');
+        File::ensureDirectoryExists(dirname($path), 0700);
+        File::replace($path, Crypt::encryptString(json_encode($data, JSON_THROW_ON_ERROR)), 0600);
+    }
+
+    private function path(string $name): string
+    {
+        return storage_path('app/.dbcms-install/'.$name);
     }
 }

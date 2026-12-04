@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use DbCms\Core\Contracts\Services\InstallationEnvironmentServiceInterface;
+use DbCms\Core\Contracts\Services\InstallationProvisioningServiceInterface;
+use DbCms\Core\DTOs\Install\InstallationResultDTO;
 use DbCms\Core\Models\User;
 use DbCms\Core\Services\Install\InstallationProgress;
 use Dotenv\Dotenv;
@@ -132,4 +134,18 @@ test('web provisioning rejects existing invalid OAuth keys without rotating them
     File::put(storage_path('oauth-public.key'), 'invalid public QA');
     $this->postJson(route('install.run-migrations'), ['with_demo' => false])->assertServerError()->assertJson(['success' => false]);
     expect(File::get(storage_path('oauth-private.key')))->toBe('invalid private QA');
+});
+
+test('partial provisioning can be retried and completed provisioning is never executed twice', function (): void {
+    $service = Mockery::mock(InstallationProvisioningServiceInterface::class);
+    $service->shouldReceive('provision')->with(false)->twice()->andReturn(
+        new InstallationResultDTO(false, 'Interrupción'),
+        new InstallationResultDTO(true, 'Completado'),
+    );
+    app()->instance(InstallationProvisioningServiceInterface::class, $service);
+    $this->postJson(route('install.run-migrations'))->assertServerError();
+    $this->get(route('install.step3'))->assertOk()->assertSee('Faltan');
+    $this->postJson(route('install.run-migrations'))->assertOk()->assertJsonPath('message', 'Completado');
+    $this->get(route('install.step3'))->assertRedirectToRoute('install.step4');
+    $this->postJson(route('install.run-migrations'))->assertOk()->assertJsonPath('message', 'Base de datos preparada.');
 });

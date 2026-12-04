@@ -375,7 +375,7 @@ test('drafts require a prepared database and survive authentication without cred
     $this->postJson(route('install.draft'), $request)->assertOk()->assertJson(['revision' => 1]);
     $this->postJson(route('install.draft'), $request)->assertConflict();
     expect($progress->draft()['fields'])->not->toHaveKeys(['password', 'password_confirmation', 'company.reviewed'])
-        ->and(File::get(storage_path('installation-draft.json')))->not->toContain('private@example.test');
+        ->and(File::get(storage_path('app/.dbcms-install/draft.json')))->not->toContain('private@example.test');
     $this->withSession(['install.operator' => null])->get(route('install.step3'))->assertRedirectToRoute('install.access');
     $this->post(route('install.access.store'), ['install_token' => self::INSTALL_TOKEN])->assertRedirectToRoute('install.step4');
     $this->get(route('install.step4'))->assertViewHas('draft', fn ($draft) => $draft['tab'] === 3);
@@ -396,5 +396,5 @@ test('finishing applies the selected retention to the published policy and remov
     $forms = app(LegalPageService::class)->requireProcessing('forms');
     expect($forms['retention_days'])->toBe(65)->and($forms['retention'])->toContain('65 días')
         ->and($forms['recipients'])->toContain('Correo de prueba')->and($forms['legal_basis'])->toContain('precontractuales')
-        ->and($progress->draft())->toBe([])->and(File::exists(storage_path('installation-progress.json')))->toBeFalse();
+        ->and($progress->draft())->toBe([])->and(File::exists(storage_path('app/.dbcms-install/progress.json')))->toBeFalse();
 });
