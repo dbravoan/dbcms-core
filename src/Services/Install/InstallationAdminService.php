@@ -62,6 +62,7 @@ final class InstallationAdminService implements InstallationAdminServiceInterfac
                 $this->legal->provision($admin->company ?? throw new \InvalidArgumentException('Company privacy information is required.'));
                 app(ContactPageProvisioner::class)->provision();
                 $this->environment->write([
+                    'CMS_INSTALL_TOKEN' => '',
                     'APP_NAME' => $admin->siteName,
                     'APP_URL' => $admin->appUrl !== '' ? $admin->appUrl : (string) config('app.url'),
                     // Laravel derives the default cookie from APP_NAME. Keep the session for the completion redirect.

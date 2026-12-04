@@ -40,6 +40,8 @@ class RedirectIfInstalled
         if (! $this->access->granted($request)) {
             abort_unless($request->isMethodSafe(), 403);
 
+            $request->session()->put('install.return_to', $request->route()->getName());
+
             return redirect()->route('install.access');
         }
 

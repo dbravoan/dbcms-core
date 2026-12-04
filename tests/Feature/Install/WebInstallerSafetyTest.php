@@ -46,12 +46,14 @@ test('web installer never overwrites an existing user account', function (): voi
 test('the completed web installer writes only the two public names to the generated readme', function (): void {
     $this->withPendingProjectReadme(function (string $path): void {
         $payload = safeInstallerPayload();
+        File::append(app()->environmentFilePath(), 'CMS_INSTALL_TOKEN='.self::INSTALL_TOKEN.PHP_EOL);
         $payload['site_name'] = 'Guía [Ágil]';
         $payload['company']['company_name'] = 'Edición *Norte* & <Sur>';
         $payload['app_url'] = 'https://installation.example.invalid';
 
         $this->post(route('install.store-admin'), $payload)->assertRedirectToRoute('install.step5')
             ->assertSessionMissing('install.readme_identity');
+        expect(\Dotenv\Dotenv::parse(File::get(app()->environmentFilePath()))['CMS_INSTALL_TOKEN'])->toBe('');
         expect(File::get($path))->toContain('## Identidad del sitio', 'Guía &#91;Ágil&#93;', 'Edición &#42;Norte&#42; &#38; &#60;Sur&#62;', 'Texto del proyecto.')
             ->not->toContain('dbcms:site:pending', 'installation.example.invalid', 'new-admin@example.invalid', 'private-password', (string) $payload['company']['contact_email']);
     });

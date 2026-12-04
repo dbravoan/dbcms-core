@@ -31,13 +31,6 @@ final class InstallationAccess
             return false;
         }
 
-        // Exclusive creation serializes redemption across requests and cache stores.
-        $claim = @fopen(storage_path('install-access-'.$digest.'.claim'), 'x');
-        if ($claim === false) {
-            return false;
-        }
-        fclose($claim);
-
         $request->session()->regenerate(true);
         $request->session()->put(self::SESSION_KEY, $digest);
 

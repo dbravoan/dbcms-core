@@ -2,6 +2,8 @@
 
 ## 0.0.5
 
+- El código de instalación permite recuperar una sesión interrumpida hasta completar el asistente. Al crear la cuenta administradora se retira el código.
+
 - La migración de consentimientos declara las fechas de registro, revocación y caducidad como `DATETIME` para que MariaDB pueda crear la tabla con el modo estricto y los valores implícitos de `TIMESTAMP` activados.
 
 ## 0.0.4

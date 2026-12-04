@@ -27,8 +27,12 @@
                 with_demo: this.withDemo
             })
         })
-        .then(res => res.json())
-        .then(data => {
+        .then(async res => {
+            if (res.status === 419 || res.status === 403 || res.redirected) {
+                window.location.reload();
+                return;
+            }
+            const data = await res.json();
             this.running = false;
             if (data.success) {
                 this.migrated = true;

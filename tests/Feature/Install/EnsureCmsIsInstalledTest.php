@@ -37,6 +37,8 @@ test('installed system redirects installer visits to admin login', function (): 
     $response = $this->get(route('install.step1'));
 
     $response->assertRedirect('/admin/login');
+    $this->post(route('install.access.store'), ['install_token' => self::INSTALL_TOKEN])
+        ->assertRedirect('/admin/login');
 });
 
 test('only an authorized operator session can reach installation steps', function (): void {
@@ -45,23 +47,27 @@ test('only an authorized operator session can reach installation steps', functio
     $this->post(route('install.run-migrations'))->assertForbidden();
 
     $this->post(route('install.access.store'), ['install_token' => self::INSTALL_TOKEN])
-        ->assertRedirect(route('install.step1'));
+        ->assertRedirect(route('install.step2'));
     for ($request = 0; $request < 12; $request++) {
         $this->get(route('install.step2'))->assertOk();
     }
 });
 
-test('a configured installer code grants access once and rotating it invalidates the previous session', function (): void {
+test('an unfinished installation accepts its original code after session loss and rotation revokes it', function (): void {
+    File::put(storage_path('install-access-'.hash('sha256', self::INSTALL_TOKEN).'.claim'), '');
     $this->withSession(['install.operator' => null]);
     $this->post(route('install.access.store'), ['install_token' => self::INSTALL_TOKEN])
         ->assertRedirect(route('install.step1'))->assertSessionHas('install.operator');
     $this->withSession(['install.operator' => null]);
     $this->post(route('install.access.store'), ['install_token' => self::INSTALL_TOKEN])
-        ->assertRedirect(route('install.access'))->assertSessionHasErrors('install_token');
+        ->assertRedirect(route('install.step1'))->assertSessionHas('install.operator');
 
-    $this->withSession(['install.operator' => hash('sha256', self::INSTALL_TOKEN)]);
     config(['cms.install_token' => bin2hex(random_bytes(32))]);
-    $this->get(route('install.step2'))->assertRedirect(route('install.access'));
+    $this->get(route('install.step3'))->assertRedirect(route('install.access'));
+    $this->post(route('install.access.store'), ['install_token' => self::INSTALL_TOKEN])
+        ->assertSessionHasErrors('install_token');
+    $this->post(route('install.access.store'), ['install_token' => config('cms.install_token')])
+        ->assertRedirect(route('install.step3'));
 });
 
 test('installer code submissions have a dedicated rate limit', function (): void {

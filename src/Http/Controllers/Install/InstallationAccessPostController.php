@@ -13,9 +13,9 @@ final class InstallationAccessPostController
     public function __invoke(Request $request, InstallationAccess $access): RedirectResponse
     {
         if ($access->granted($request) || $access->grant($request)) {
-            return redirect()->route('install.step1');
+            return redirect()->route($request->session()->pull('install.return_to', 'install.step1'));
         }
 
-        return redirect()->route('install.access')->withErrors(['install_token' => 'El código no es válido o ya se ha utilizado.']);
+        return redirect()->route('install.access')->withErrors(['install_token' => 'El código de instalación no es válido.']);
     }
 }
