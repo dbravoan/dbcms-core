@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.7
+
+- La pestaña Privacidad utiliza las tarjetas, los pesos tipográficos y los campos de los pasos anteriores. En escritorio el plazo se alinea con cada tratamiento y en móvil queda debajo de su descripción.
+
 ## 0.0.6
 
 - El asistente recupera la base aprovisionada y guarda en el servidor un borrador cifrado de las cuatro pestañas de configuración. Se puede consultar el progreso y reintentar un aprovisionamiento interrumpido.

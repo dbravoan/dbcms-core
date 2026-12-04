@@ -83,7 +83,6 @@
         .shadow-\[0_0_30px_rgba\(0\,255\,153\,0\.3\)\] {
             box-shadow: 0 0 30px rgba(var(--install-accent-rgb), 0.30) !important;
         }
-    .install-input { display:block; width:100%; margin-top:.25rem; padding:.5rem; border:1px solid #525866; border-radius:.25rem; background:#111827; color:#fff; }
     </style>
     @if(\Illuminate\Support\Facades\Vite::isRunningHot() || is_file(public_path('build/manifest.json')))
         @vite(cms_asset_entries())

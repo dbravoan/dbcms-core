@@ -1,4 +1,7 @@
-<fieldset class="space-y-2"><legend>Contraseña para finalizar la instalación</legend>
+<section class="{{ $privacyCard }}" aria-labelledby="install-password-heading">
+    <h4 id="install-password-heading" class="{{ $privacyHeading }}">
+        <i aria-hidden="true" class="fa-solid fa-key"></i> Contraseña para finalizar la instalación
+    </h4>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div class="space-y-1">
             <label class="block text-xs font-mono font-bold text-gray-400 uppercase" for="install-admin-password">Contraseña</label>
@@ -14,4 +17,4 @@
                    placeholder="Repite la contraseña">
         </div>
     </div>
-</fieldset>
+</section>
