@@ -83,6 +83,7 @@
         .shadow-\[0_0_30px_rgba\(0\,255\,153\,0\.3\)\] {
             box-shadow: 0 0 30px rgba(var(--install-accent-rgb), 0.30) !important;
         }
+    .install-input { display:block; width:100%; margin-top:.25rem; padding:.5rem; border:1px solid #525866; border-radius:.25rem; background:#111827; color:#fff; }
     </style>
     @if(\Illuminate\Support\Facades\Vite::isRunningHot() || is_file(public_path('build/manifest.json')))
         @vite(cms_asset_entries())
@@ -107,22 +108,14 @@
 
         <!-- Progress Steps -->
         <nav aria-label="Progreso de la instalación" class="cyber-card p-3 mb-6">
-            <div class="grid grid-cols-5 gap-1.5 text-center text-[11px] font-bold">
-                <div class="py-2 px-1 rounded border transition-colors {{ request()->routeIs('install.step1') ? 'step-pill-active' : 'border-gray-800 text-gray-500' }}">
-                    [01] ENTORNO
-                </div>
-                <div class="py-2 px-1 rounded border transition-colors {{ request()->routeIs('install.step2') ? 'step-pill-active' : 'border-gray-800 text-gray-500' }}">
-                    [02] BASE DATOS
-                </div>
-                <div class="py-2 px-1 rounded border transition-colors {{ request()->routeIs('install.step3') ? 'step-pill-active' : 'border-gray-800 text-gray-500' }}">
-                    [03] TABLAS
-                </div>
-                <div class="py-2 px-1 rounded border transition-colors {{ request()->routeIs('install.step4') ? 'step-pill-active' : 'border-gray-800 text-gray-500' }}">
-                    [04] AJUSTES
-                </div>
-                <div class="py-2 px-1 rounded border transition-colors {{ request()->routeIs('install.step5') ? 'step-pill-active' : 'border-gray-800 text-gray-500' }}">
-                    [05] LISTO
-                </div>
+            <div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5 text-center text-[11px] font-bold">
+                @foreach([1 => 'Entorno', 2 => 'Base de datos', 3 => 'Tablas', 4 => 'Configuración', 5 => 'Listo'] as $number => $label)
+                    @if($number <= (request()->attributes->get('installationStatus')['step'] ?? 0))
+                        <a href="{{ route('install.step'.$number, ['review' => 1]) }}" class="py-2 px-1 rounded border {{ request()->routeIs('install.step'.$number) ? 'step-pill-active' : 'border-gray-700 underline' }}">{{ $label }}</a>
+                    @else
+                        <span class="py-2 px-1 rounded border border-gray-800 text-gray-500">{{ $label }}</span>
+                    @endif
+                @endforeach
             </div>
         </nav>
 

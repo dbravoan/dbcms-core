@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use DbCms\Core\Contracts\Services\InstallationEnvironmentServiceInterface;
 use DbCms\Core\Models\User;
+use DbCms\Core\Services\Install\InstallationProgress;
 use Dotenv\Dotenv;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
@@ -39,12 +40,14 @@ test('web migration exit failure does not claim provisioning success', function 
 });
 
 test('web installer never overwrites an existing user account', function (): void {
+    app(InstallationProgress::class)->record(4);
     $original = User::factory()->create(['email' => 'new-admin@example.invalid', 'name' => 'Original']);
     $this->post(route('install.store-admin'), safeInstallerPayload())->assertSessionHasErrors('email');
     expect($original->fresh()->name)->toBe('Original')->and(File::exists(storage_path('installed')))->toBeFalse();
 });
 
 test('the completed web installer writes only the two public names to the generated readme', function (): void {
+    app(InstallationProgress::class)->record(4);
     $this->withPendingProjectReadme(function (string $path): void {
         $payload = safeInstallerPayload();
         File::append(app()->environmentFilePath(), 'CMS_INSTALL_TOKEN='.self::INSTALL_TOKEN.PHP_EOL);
@@ -61,6 +64,7 @@ test('the completed web installer writes only the two public names to the genera
 });
 
 test('a read-only readme keeps the site installed and offers the two names in the completion screen', function (): void {
+    app(InstallationProgress::class)->record(4);
     $this->withPendingProjectReadme(function (string $path, string $original): void {
         $payload = safeInstallerPayload();
         $this->post(route('install.store-admin'), $payload)->assertRedirectToRoute('install.step5')
@@ -72,6 +76,7 @@ test('a read-only readme keeps the site installed and offers the two names in th
 });
 
 test('web admin finalization rolls back account creation when installation cannot be sealed', function (): void {
+    app(InstallationProgress::class)->record(4);
     $filesystem = File::getFacadeRoot();
     $failingFilesystem = Mockery::mock($filesystem);
     $failingFilesystem->shouldReceive('replace')->withAnyArgs()->andReturnUsing(fn (...$arguments) => $filesystem->replace(...$arguments))->byDefault();
@@ -92,6 +97,7 @@ test('web admin finalization rolls back account creation when installation canno
 });
 
 test('web admin finalization restores configuration and rolls back after a late environment failure', function (): void {
+    app(InstallationProgress::class)->record(4);
     $path = app()->environmentFilePath();
     $original = File::get($path);
     $environment = Mockery::mock(InstallationEnvironmentServiceInterface::class);

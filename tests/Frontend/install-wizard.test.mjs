@@ -27,7 +27,7 @@ test('server errors select the earliest affected panel including shared DTO keys
     for (const [errors, expected] of [
         [[], 0], [['front_theme'], 0], [['email'], 1], [['company.tax_id'], 2], [['commercial_registry'], 2],
         [['company.processing.0.purpose'], 3], [['hosting_country'], 3], [['reviewed'], 3], [['company'], 3],
-        [['processing', 'company_name', 'password'], 1],
+        [['processing', 'company_name', 'password'], 2],
     ]) assert.equal(installationErrorStep(errors), expected);
 });
 
@@ -43,7 +43,7 @@ test('navigation blocks on invalid current fields and focuses the visible field'
     controls[0].length = 0;
     wizard.next();
     assert.equal(wizard.step, 1); assert.equal(headings[1].focused, true);
-    wizard.go(3); assert.equal(wizard.step, 1);
+    wizard.go(3); assert.equal(wizard.step, 3);
     wizard.go(0); assert.equal(wizard.step, 0);
 });
 
@@ -59,9 +59,9 @@ test('Enter advances before the final panel without posting or retaining credent
 
 test('password confirmation validity is recalculated after correcting the input', () => {
     const { wizard, confirmation, password } = fixture();
-    confirmation.value = 'different'; wizard.invalid(1);
+    confirmation.value = 'different'; wizard.invalid(3);
     assert.equal(confirmation.message, 'Las contraseñas deben coincidir.');
-    confirmation.value = password.value; wizard.invalid(1);
+    confirmation.value = password.value; wizard.invalid(3);
     assert.equal(confirmation.message, '');
 });
 

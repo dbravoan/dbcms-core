@@ -96,6 +96,8 @@ final class InstallationAdminService implements InstallationAdminServiceInterfac
             fclose($lock);
         }
 
+        app(InstallationProgress::class)->clear();
+
         // Documentation is optional and must not roll back a sealed installation.
         if ($previousLock === null) {
             $this->readme->complete(base_path('README.md'), $admin->siteName, (string) $company->values['company_name']);

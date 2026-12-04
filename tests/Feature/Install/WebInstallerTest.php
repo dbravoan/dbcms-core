@@ -6,6 +6,7 @@ use DbCms\Core\Contracts\Services\AdminThemeServiceInterface;
 use DbCms\Core\Database\Seeders\CmsFoundationSeeder;
 use DbCms\Core\Models\User;
 use DbCms\Core\Services\Install\BrandRegistry;
+use DbCms\Core\Services\Install\InstallationProgress;
 use DbCms\Core\Services\Privacy\LegalPageService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -130,6 +131,7 @@ test('installer offers demonstration data only when a valid project seeder is av
 });
 
 test('installer step 4 creates primary admin, custom admin slug and seals installation lock', function (): void {
+    app(InstallationProgress::class)->record(4);
     config(['session.cookie' => 'installer-test-session']);
 
     $response = $this->post(route('install.store-admin'), [
@@ -162,6 +164,7 @@ test('installer step 4 creates primary admin, custom admin slug and seals instal
 });
 
 test('the site name field replaces the Laravel default and preserves the project name', function (string $configuredName, string $expectedName): void {
+    app(InstallationProgress::class)->record(4);
     config(['cms.name' => $configuredName]);
 
     $this->get(route('install.step4'))
@@ -173,6 +176,7 @@ test('the site name field replaces the Laravel default and preserves the project
 ]);
 
 test('installer step 4 exposes the brand and front theme selectors', function (): void {
+    app(InstallationProgress::class)->record(4);
     $response = $this->get(route('install.step4'));
 
     $response->assertStatus(200);
@@ -188,6 +192,7 @@ test('installer step 4 exposes the brand and front theme selectors', function ()
 });
 
 test('installer auto-selects a single brand without showing a selector', function (): void {
+    app(InstallationProgress::class)->record(4);
     withInstallerBrandsHidden(array_values(array_diff($this->physicalBrands, [$this->singleBrand])), function (): void {
         $response = $this->get(route('install.step4'));
 
@@ -200,6 +205,7 @@ test('installer auto-selects a single brand without showing a selector', functio
 });
 
 test('installer accepts submission without a brand when only one is available', function (): void {
+    app(InstallationProgress::class)->record(4);
     withInstallerBrandsHidden(array_values(array_diff($this->physicalBrands, [$this->singleBrand])), function (): void {
         $response = $this->post(route('install.store-admin'), [
             'company' => PrivacyFixtures::company(),
@@ -219,6 +225,7 @@ test('installer accepts submission without a brand when only one is available', 
 });
 
 test('installer persists the selected brand and front theme in the install lock', function (): void {
+    app(InstallationProgress::class)->record(4);
     $response = $this->post(route('install.store-admin'), [
         'company' => PrivacyFixtures::company(),
         'name' => 'Brand Admin',
@@ -240,6 +247,7 @@ test('installer persists the selected brand and front theme in the install lock'
 });
 
 test('installer rejects an unknown brand', function (): void {
+    app(InstallationProgress::class)->record(4);
     $response = $this->post(route('install.store-admin'), [
         'company' => PrivacyFixtures::company(),
         'name' => 'Bad Brand',
@@ -261,6 +269,7 @@ test('installer completion requires the installation lock even with a completion
 })->with([false, true]);
 
 test('installer groups one final post into site administrator controller and privacy panels without invented personal data', function (): void {
+    app(InstallationProgress::class)->record(4);
     $response = $this->get(route('install.step4'))->assertOk();
     $document = new DOMDocument;
     @$document->loadHTML($response->getContent());
@@ -274,9 +283,9 @@ test('installer groups one final post into site administrator controller and pri
 
     $fields = [
         'site' => ['site_name', 'app_url', 'admin_path', 'brand', 'front_theme'],
-        'admin' => ['name', 'email', 'password', 'password_confirmation'],
+        'admin' => ['name', 'email'],
         'controller' => ['company[company_name]', 'company[tax_id]', 'company[activity]', 'company[address]', 'company[country]', 'company[contact_email]', 'company[privacy_email]', 'company[commercial_activity]', 'company[registry_required]', 'company[commercial_registry]', 'company[dpo_required]', 'company[dpo_contact]'],
-        'privacy' => ['company[hosting_provider]', 'company[hosting_country]', 'company[reviewed]'],
+        'privacy' => ['password', 'password_confirmation', 'company[hosting_provider]', 'company[hosting_country]', 'company[reviewed]'],
     ];
     expect($xpath->query('//*[@data-install-step]')->length)->toBe(4);
     foreach ($fields as $step => $names) {
@@ -299,6 +308,7 @@ test('installer groups one final post into site administrator controller and pri
 });
 
 test('installer accepts an individual with NIF without requiring company registry or a DPO', function (): void {
+    app(InstallationProgress::class)->record(4);
     $company = array_replace(PrivacyFixtures::company(), [
         'company_name' => 'Persona de prueba',
         'tax_id' => '12345678Z',
@@ -329,6 +339,7 @@ test('installer accepts an individual with NIF without requiring company registr
 });
 
 test('installer enforces only the legal details selected by the controller and preserves non-secret input on error', function (string $flag, string $field): void {
+    app(InstallationProgress::class)->record(4);
     $company = array_replace(PrivacyFixtures::company(), [$flag => true, $field => '']);
 
     $this->from(route('install.step4'))->post(route('install.store-admin'), [
@@ -353,3 +364,37 @@ test('installer enforces only the legal details selected by the controller and p
     'mandatory registry requires its details' => ['registry_required', 'commercial_registry'],
     'mandatory DPO requires a contact' => ['dpo_required', 'dpo_contact'],
 ]);
+
+test('drafts require a prepared database and survive authentication without credentials or stale overwrites', function (): void {
+    $request = ['tab' => 3, 'revision' => 0, 'email' => 'private@example.test', 'password' => 'secret-draft',
+        'password_confirmation' => 'secret-draft', 'company' => ['reviewed' => '1', 'contact_email' => 'private@example.test']];
+    $this->get(route('install.step4'))->assertRedirectToRoute('install.step1');
+    $this->postJson(route('install.draft'), $request)->assertConflict();
+    $progress = app(InstallationProgress::class);
+    $progress->record(4);
+    $this->postJson(route('install.draft'), $request)->assertOk()->assertJson(['revision' => 1]);
+    $this->postJson(route('install.draft'), $request)->assertConflict();
+    expect($progress->draft()['fields'])->not->toHaveKeys(['password', 'password_confirmation', 'company.reviewed'])
+        ->and(File::get(storage_path('installation-draft.json')))->not->toContain('private@example.test');
+    $this->withSession(['install.operator' => null])->get(route('install.step3'))->assertRedirectToRoute('install.access');
+    $this->post(route('install.access.store'), ['install_token' => self::INSTALL_TOKEN])->assertRedirectToRoute('install.step4');
+    $this->get(route('install.step4'))->assertViewHas('draft', fn ($draft) => $draft['tab'] === 3);
+    $this->get(route('install.step3', ['review' => 1]))->assertSee('Base de datos preparada')->assertDontSee('Iniciar Aprovisionamiento');
+});
+
+test('finishing applies the selected retention to the published policy and removes the private draft', function (): void {
+    $progress = app(InstallationProgress::class);
+    $progress->record(4);
+    $progress->saveDraft(['site_name' => 'Prueba'], 3, 0);
+    $company = PrivacyFixtures::company();
+    unset($company['processing']);
+    $privacy = ['contact_use' => 'quotes', 'transfer_mode' => 'none', 'mail_provider' => 'Correo de prueba',
+        'rows' => ['core' => ['retention_days' => '30'], 'forms' => ['retention_days' => '65'], 'executions' => ['retention_days' => '30']]];
+    $this->post(route('install.store-admin'), ['company' => $company, 'privacy' => $privacy, 'name' => 'Operador',
+        'email' => 'final@example.test', 'site_name' => 'Prueba', 'admin_path' => 'panel',
+        'password' => 'installer-secret', 'password_confirmation' => 'installer-secret'])->assertSessionHasNoErrors()->assertRedirectToRoute('install.step5');
+    $forms = app(LegalPageService::class)->requireProcessing('forms');
+    expect($forms['retention_days'])->toBe(65)->and($forms['retention'])->toContain('65 días')
+        ->and($forms['recipients'])->toContain('Correo de prueba')->and($forms['legal_basis'])->toContain('precontractuales')
+        ->and($progress->draft())->toBe([])->and(File::exists(storage_path('installation-progress.json')))->toBeFalse();
+});

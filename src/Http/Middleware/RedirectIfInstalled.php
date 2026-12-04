@@ -6,6 +6,7 @@ namespace DbCms\Core\Http\Middleware;
 
 use Closure;
 use DbCms\Core\Services\Install\InstallationAccess;
+use DbCms\Core\Services\Install\InstallationProgress;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -40,11 +41,26 @@ class RedirectIfInstalled
         if (! $this->access->granted($request)) {
             abort_unless($request->isMethodSafe(), 403);
 
-            $request->session()->put('install.return_to', $request->route()?->getName() ?? 'install.step1');
-
             return redirect()->route('install.access');
         }
 
-        return $next($request);
+        $configuration = $request->routeIs('install.step4', 'install.draft', 'install.store-admin');
+        if ($request->isMethod('GET') || $configuration) {
+            $status = app(InstallationProgress::class)->status();
+            $request->attributes->set('installationStatus', $status);
+            if ($configuration && $status['step'] < 4) {
+                abort_unless($request->isMethodSafe(), 409, 'Completa el aprovisionamiento antes de configurar el sitio.');
+
+                return redirect()->route('install.step'.$status['step']);
+            }
+            if (! $request->boolean('review') && ($request->routeIs('install.step1') && $status['step'] > 1 || $request->routeIs('install.step3') && $status['step'] === 4)) {
+                return redirect()->route('install.step'.$status['step']);
+            }
+        }
+
+        $response = $next($request);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
     }
 }

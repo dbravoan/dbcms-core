@@ -15,7 +15,7 @@ test.beforeAll(async ({ browser }) => {
         await page.goto('/install/access');
         await page.getByLabel('Código de instalación').fill(installCode);
         await Promise.all([
-            page.waitForURL('**/install'),
+            page.waitForURL(url => !url.pathname.endsWith('/access')),
             page.getByRole('button', { name: 'Abrir el asistente' }).click(),
         ]);
         operatorState = await context.storageState();
@@ -41,8 +41,7 @@ async function fillSite(page) {
 async function fillAdmin(page) {
     await input(page, 'name').fill('Persona administradora de prueba');
     await input(page, 'email').fill('installer@example.test');
-    await input(page, 'password').fill(password);
-    await input(page, 'password_confirmation').fill(password);
+
 }
 
 async function fillController(page) {
@@ -56,13 +55,9 @@ async function fillController(page) {
 async function fillPrivacy(page) {
     await input(page, 'company[hosting_provider]').fill('Alojamiento de prueba');
     await input(page, 'company[hosting_country]').fill('ES');
-    for (const [index, owner] of ['core', 'forms', 'executions'].entries()) {
-        for (const [name, value] of Object.entries({
-            owner, purpose: 'Entrega técnica del sitio solicitado', legal_basis: 'Interés legítimo en la seguridad técnica',
-            data: 'Datos de sesión y seguridad necesarios', retention: 'Sesiones durante su vigencia; registros de seguridad durante 30 días',
-            retention_days: '30', recipients: 'Titular y alojamiento de prueba', transfers: 'Sin transferencias en esta prueba',
-        })) await input(page, `company[processing][${index}][${name}]`).fill(value);
-    }
+    await input(page, 'privacy[transfer_mode]').selectOption('none');
+    await input(page, 'password').fill(password);
+    await input(page, 'password_confirmation').fill(password);
     await flag(page, 'reviewed').check();
 }
 
@@ -95,7 +90,17 @@ test.beforeEach(async ({ page }) => {
     page.on('pageerror', error => messages.push(error.message));
     await page.route('**/favicon.ico', route => route.fulfill({ status: 204 }));
     await page.context().addCookies(operatorState.cookies);
+    // Start each test with an empty server-side draft in the disposable application.
     await page.goto('/install/admin');
+    const emptyDraft = await page.locator('[data-install-wizard]').evaluate(el => ({
+        revision: window.Alpine.$data(el).revision,
+        _token: el.querySelector('[name="_token"]').value, tab: 0,
+    }));
+    expect((await page.request.post('/install/admin/draft', { form: emptyDraft })).ok()).toBe(true);
+    // Keep independent validation tests from overwriting the shared recovery fixture.
+    await page.route('**/install/admin/draft', route => route.fulfill({ json: { revision: 1 } }));
+    await page.goto('/install/admin');
+    await page.getByRole('button', { name: '1. Sitio' }).click();
     await expect(page.locator('#install-next')).toBeVisible();
     await atStep(page, 'site');
 });
@@ -110,19 +115,17 @@ test('installer validates each panel preserves live values and never submits Ent
     await atStep(page, 'admin'); await expect(panel(page, 'admin').getByRole('heading').first()).toBeFocused();
     await expect(input(page, 'name')).toHaveValue(''); await expect(input(page, 'email')).toHaveValue('');
     await next(page); await atStep(page, 'admin'); await expect(input(page, 'name')).toBeFocused();
-    await fillAdmin(page); await input(page, 'password_confirmation').fill('different-test-password');
-    await next(page); await atStep(page, 'admin'); await expect(input(page, 'password_confirmation')).toBeFocused();
-    await input(page, 'password_confirmation').fill(password); await previous(page); await atStep(page, 'site');
+    await fillAdmin(page); await previous(page); await atStep(page, 'site');
     await expect(input(page, 'site_name')).toHaveValue('Sitio de prueba');
     await expect(input(page, 'admin_path')).toHaveValue('gestion');
-    await next(page); await expect(input(page, 'password')).toHaveValue(password);
-    await expect(input(page, 'password_confirmation')).toHaveValue(password);
-    await next(page); await atStep(page, 'controller'); await previous(page);
-    await input(page, 'email').press('Enter'); expect(submissions).toHaveLength(0);
+    await page.getByRole('button', { name: '4. Privacidad' }).click();
+    await fillPrivacy(page);
+    await input(page, 'password_confirmation').fill('diferente');
+    await page.locator('#install-finish').click();
+    await expect(page.getByRole('alert')).toContainText('contraseña', { ignoreCase: true });
+    expect(submissions).toHaveLength(0);
     const stored = await page.evaluate(() => [localStorage, sessionStorage].flatMap(storage => Object.keys(storage).map(key => storage.getItem(key))));
     expect(stored.join('\n')).not.toContain(password);
-    await page.reload(); await expect(page.locator('#install-next')).toBeVisible();
-    await fillSite(page); await next(page); await expect(input(page, 'password')).toHaveValue('');
 });
 
 test('individual controller details require registry and DPO only when their flags are selected', async ({ page }) => {
@@ -163,8 +166,9 @@ test('final submit validates every panel focuses the first invalid one and submi
     expect(values.get('name')).toBe('Persona administradora corregida'); expect(values.get('password')).toBe(password);
     expect(values.get('site_name')).toBe('Sitio de prueba'); expect(values.get('admin_path')).toBe('gestion');
     expect(values.get('company[tax_id]')).toBe('12345678Z'); expect(values.get('company[reviewed]')).toBe('1');
-    expect(values.get('company[processing][0][owner]')).toBe('core'); expect(values.get('company[processing][0][retention_days]')).toBe('30');
-    expect(values.get('company[processing][1][owner]')).toBe('forms'); expect(values.get('company[processing][2][owner]')).toBe('executions');
+    for (const [owner, days] of Object.entries({ core: '30', forms: '90', executions: '30' })) {
+        expect(values.get(`privacy[rows][${owner}][retention_days]`)).toBe(days);
+    }
     expect(values.get('brand')).toBeTruthy(); expect(values.get('front_theme')).toBeTruthy(); expect(values.get('_token')).toBeTruthy();
 });
 
@@ -179,7 +183,7 @@ test('server DTO validation returns to the responsible controller panel without 
     await expect(flag(page, 'registry_required')).toBeChecked();
     await expect(input(page, 'company[company_name]')).toHaveValue('Persona titular de prueba');
     await expect(input(page, 'company[commercial_registry]')).toBeVisible();
-    await previous(page); await expect(input(page, 'password')).toHaveValue(''); await expect(input(page, 'password_confirmation')).toHaveValue('');
+    await page.getByRole('button', { name: '4. Privacidad' }).click(); await expect(input(page, 'password')).toHaveValue(''); await expect(input(page, 'password_confirmation')).toHaveValue('');
 });
 
 test('without JavaScript all four panels and privacy processing fields support one normal form submission', async ({ browser, baseURL }) => {
@@ -192,7 +196,7 @@ test('without JavaScript all four panels and privacy processing fields support o
         await page.locator('#install-finish').click();
         await expect(page.getByRole('heading', { name: 'Envío de instalación interceptado' })).toBeVisible();
         expect(submissions).toHaveLength(1);
-        expect(submissions[0].get('company[processing][0][purpose]')).toBe('Entrega técnica del sitio solicitado');
+        expect(submissions[0].get('privacy[rows][forms][retention_days]')).toBe('90');
         expect(submissions[0].get('company[reviewed]')).toBe('1');
     } finally { await context.close(); }
 });
@@ -201,7 +205,7 @@ test('small screens retain labelled step navigation and fit within the viewport'
     await page.setViewportSize({ width: 390, height: 844 });
     for (const name of ['Sitio', 'Administrador', 'Titular', 'Privacidad']) await expect(page.getByRole('button', { name: new RegExp(`(?:^|\\s)${name}$`) })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    const overflowingLabels = await page.getByRole('navigation', { name: 'Progreso de la instalación' }).locator('.grid > div').evaluateAll(cells => cells.flatMap(cell => {
+    const overflowingLabels = await page.getByRole('navigation', { name: 'Progreso de la instalación' }).locator('.grid > *').evaluateAll(cells => cells.flatMap(cell => {
         const bounds = cell.getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(cell);
         return [...range.getClientRects()].some(rect => rect.left < bounds.left - 1 || rect.right > bounds.right + 1) ? [cell.textContent.trim()] : [];
     }));
@@ -209,4 +213,32 @@ test('small screens retain labelled step navigation and fit within the viewport'
     await fillSite(page); await next(page); await atStep(page, 'admin');
     await expect(panel(page, 'admin').getByRole('heading').first()).toBeFocused();
     await previous(page); await expect(panel(page, 'site').getByRole('heading').first()).toBeFocused();
+});
+
+test('prepared database opens configuration and a fresh browser resumes the private draft', async ({ browser, page, baseURL }) => {
+    test.skip(process.env.DBCMS_BROWSER_PROVISIONED !== '1', 'Requires a disposable provisioned database.');
+    await page.unroute('**/install/admin/draft');
+    await page.goto('/install/migrate');
+    await expect(page).toHaveURL(/\/install\/admin$/);
+    await page.getByRole('link', { name: 'Tablas', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Base de datos preparada' })).toBeVisible();
+    await page.reload();
+    await page.getByRole('link', { name: 'Continuar con la configuración del sitio' }).click();
+    await goToPrivacy(page);
+    await input(page, 'company[hosting_provider]').fill('Proveedor guardado');
+    await expect(page.getByRole('status')).toHaveText('Guardado');
+    await page.close();
+    const context = await browser.newContext({ baseURL });
+    try {
+        const resumed = await context.newPage();
+        await resumed.goto('/install/migrate');
+        await resumed.getByLabel('Código de instalación').fill(process.env.DBCMS_BROWSER_INSTALL_TOKEN);
+        await resumed.getByRole('button', { name: 'Abrir el asistente' }).click();
+        await atStep(resumed, 'privacy');
+        await expect(input(resumed, 'company[hosting_provider]')).toHaveValue('Proveedor guardado');
+        await expect(input(resumed, 'password')).toHaveValue('');
+        await resumed.getByRole('button', { name: '2. Administrador' }).click();
+        await expect(input(resumed, 'email')).toHaveValue('installer@example.test');
+        await expect(resumed.getByRole('status')).toHaveText('Guardado');
+    } finally { await context.close(); }
 });

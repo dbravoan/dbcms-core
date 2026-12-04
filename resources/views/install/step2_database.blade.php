@@ -3,6 +3,13 @@
 @section('title', 'Paso 2: Conexión y Base de Datos MySQL')
 
 @section('content')
+@if((request()->attributes->get('installationStatus')['step'] ?? 0) === 4)
+    <h2 class="text-xl font-bold">Base de datos preparada</h2>
+    <a class="btn-neon" href="{{ route('install.step4') }}">Continuar con la configuración del sitio</a>
+@else
+    @foreach(request()->attributes->get('installationStatus')['missing'] ?? [] as $reason)
+        <p>{{ $reason }}</p>
+    @endforeach
 <div x-data="{
     host: '{{ $config['host'] }}',
     port: '{{ $config['port'] }}',
@@ -135,4 +142,5 @@
         </div>
     </form>
 </div>
+@endif
 @endsection

@@ -47,7 +47,7 @@ test('only an authorized operator session can reach installation steps', functio
     $this->post(route('install.run-migrations'))->assertForbidden();
 
     $this->post(route('install.access.store'), ['install_token' => self::INSTALL_TOKEN])
-        ->assertRedirect(route('install.step2'));
+        ->assertRedirect(route('install.step1'));
     for ($request = 0; $request < 12; $request++) {
         $this->get(route('install.step2'))->assertOk();
     }
@@ -67,7 +67,7 @@ test('an unfinished installation accepts its original code after session loss an
     $this->post(route('install.access.store'), ['install_token' => self::INSTALL_TOKEN])
         ->assertSessionHasErrors('install_token');
     $this->post(route('install.access.store'), ['install_token' => config('cms.install_token')])
-        ->assertRedirect(route('install.step3'));
+        ->assertRedirect(route('install.step1'));
 });
 
 test('installer code submissions have a dedicated rate limit', function (): void {

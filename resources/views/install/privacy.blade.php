@@ -1,36 +1,54 @@
 <section data-install-step="privacy" x-show="step === 3" class="space-y-4" aria-labelledby="install-privacy-heading">
     <h3 id="install-privacy-heading" tabindex="-1" class="text-lg font-bold text-white">Privacidad y alojamiento</h3>
-    <p class="text-sm text-gray-400">Describe la configuración real del sitio. Esta información se utiliza para preparar las páginas de privacidad y cookies; no se publican datos de ejemplo.</p>
-    <fieldset class="border border-gray-700 rounded-lg p-4">
-        <legend class="px-1 text-sm font-bold">Dónde se aloja el sitio</legend>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            @foreach(['hosting_provider' => 'Proveedor de alojamiento', 'hosting_country' => 'País del alojamiento (código ISO, por ejemplo ES)'] as $key => $label)
-                <label for="install-{{ $key }}" class="block text-sm">{{ $label }}
-                    <input id="install-{{ $key }}" name="company[{{ $key }}]" required @if($key === 'hosting_country') minlength="2" maxlength="2" pattern="[A-Z]{2}" @else maxlength="255" @endif value="{{ old('company.'.$key) }}" class="block w-full bg-gray-900 border border-gray-600 rounded p-2 mt-1">
-                </label>
-            @endforeach
-        </div>
-    </fieldset>
-    <div x-data="{ rows: @js(old('company.processing', [['owner' => 'core'], ['owner' => 'forms'], ['owner' => 'executions']])) }" class="space-y-4">
-        <h4 class="text-sm font-bold">Uso de datos personales</h4>
-        <p class="text-xs text-gray-400">El tratamiento técnico del núcleo es necesario. Los demás dependen de las funciones que actives.</p>
-        <template x-for="(row, index) in rows" :key="index">
-            <fieldset class="border border-gray-700 rounded-lg p-4 space-y-3">
-                <legend class="px-1 text-sm font-bold" x-text="row.owner || 'Nuevo tratamiento'"></legend>
-                @include('install.processing-fields', ['dynamic' => true])
-                <button type="button" x-show="rows.length > 1" @click="rows.splice(index, 1)" class="text-sm underline text-gray-300">Quitar tratamiento</button>
-            </fieldset>
-        </template>
-        <button type="button" x-cloak @click="rows.push({owner: ''})" class="text-sm underline text-gray-300">Añadir tratamiento</button>
-    </div>
-    <noscript>
-        <p class="text-sm text-gray-400">Sin JavaScript puedes completar los tratamientos mostrados. Para añadir otros, activa JavaScript o utiliza la instalación por CLI.</p>
-        @foreach(old('company.processing', [['owner' => 'core'], ['owner' => 'forms'], ['owner' => 'executions']]) as $index => $row)
-            <fieldset class="border border-gray-700 rounded-lg p-4 space-y-3">
-                <legend class="px-1 text-sm font-bold">{{ $row['owner'] ?? 'Tratamiento' }}</legend>
-                @include('install.processing-fields', ['dynamic' => false])
-            </fieldset>
+    <p>Revisa este resumen. Se utilizará para preparar la política de privacidad del sitio.</p>
+    <div class="grid gap-3 sm:grid-cols-2">
+        @foreach(['hosting_provider' => 'Proveedor de alojamiento', 'hosting_country' => 'País del alojamiento (código ISO, por ejemplo ES)'] as $key => $label)
+            <label>{{ $label }}
+                <input name="company[{{ $key }}]" required value="{{ $input('company.'.$key) }}" @if($key === 'hosting_country') pattern="[A-Z]{2}" maxlength="2" @else maxlength="255" @endif class="install-input">
+            </label>
         @endforeach
-    </noscript>
-    <label class="flex gap-2 text-sm items-start"><input type="checkbox" name="company[reviewed]" value="1" required @checked(old('company.reviewed')) class="mt-1">He revisado que los datos del titular, el alojamiento y los tratamientos corresponden a esta instalación.</label>
+        <label>Proveedor de correo, si recibe los mensajes del formulario
+            <input name="privacy[mail_provider]" maxlength="255" value="{{ $input('privacy.mail_provider') }}" class="install-input">
+        </label>
+        <label>¿Para qué se usa el formulario?
+            <select name="privacy[contact_use]" x-model="contactUse" class="install-input">
+                @foreach(['general' => 'Consultas', 'quotes' => 'Presupuestos', 'both' => 'Consultas y presupuestos'] as $key => $label)
+                    <option value="{{ $key }}" @selected($input('privacy.contact_use','general') === $key)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </label>
+    </div>
+    <label class="block">¿Tus proveedores tratan estos datos fuera del Espacio Económico Europeo?
+        <select required name="privacy[transfer_mode]" x-model="transferMode" class="install-input">
+            @foreach(['' => 'Selecciona una respuesta', 'none' => 'No', 'documented' => 'Sí', 'unknown' => 'No lo sé todavía'] as $key => $label)
+                <option value="{{ $key }}" @selected($input('privacy.transfer_mode','') === $key)>{{ $label }}</option>
+            @endforeach
+        </select>
+    </label>
+    <p x-cloak x-show="transferMode === 'unknown'">Consulta con tus proveedores dónde tratan los datos, incluidas las copias y el soporte. Puedes volver a este borrador cuando lo sepas.</p>
+    <label x-show="transferMode === 'documented'" class="block">Destinos y garantías de las transferencias
+        <textarea name="privacy[transfer_details]" :required="transferMode === 'documented'" maxlength="1000" class="install-input">{{ $input('privacy.transfer_details') }}</textarea>
+    </label>
+    @foreach($presets as $owner => $preset)
+        <fieldset class="space-y-2 border border-gray-700 rounded p-4">
+            <legend>{{ $preset['label'] }}</legend>
+            <p>{{ $preset['purpose'] }}</p>
+            <label>Conservación automática (días)
+                <input class="install-input" type="number" min="1" max="36500" required name="privacy[rows][{{ $owner }}][retention_days]" value="{{ $input('privacy.rows.'.$owner.'.retention_days', $preset['retention_days']) }}">
+            </label>
+            <details><summary>Personalizar {{ mb_strtolower($preset['label']) }}</summary>
+                @foreach(['purpose' => 'Finalidad', 'data' => 'Datos tratados', 'legal_basis' => 'Base jurídica propuesta', 'recipients' => 'Destinatarios', 'transfers' => 'Transferencias'] as $field => $label)
+                    <label class="block">{{ $label }}
+                        <textarea name="privacy[rows][{{ $owner }}][{{ $field }}]" maxlength="1000" class="install-input"
+                            @if($owner === 'forms' && $field === 'legal_basis') :placeholder="contactBases[contactUse]"
+                            @elseif($field === 'recipients') :placeholder="recipients('{{ $owner }}')"
+                            @elseif($field === 'transfers') :placeholder="transferText()"
+                            @endif placeholder="{{ $preset[$field] ?? 'Según los proveedores indicados arriba' }}">{{ $input('privacy.rows.'.$owner.'.'.$field) }}</textarea>
+                    </label>
+                @endforeach
+            </details>
+        </fieldset>
+    @endforeach
+    <label class="block"><input type="checkbox" required name="company[reviewed]" value="1"> He revisado los datos y las propuestas de tratamiento para este sitio.</label>
+    @include('install.final-password')
 </section>

@@ -18,8 +18,38 @@ final readonly class LegalCompanyDTO
     /** @param array<string,mixed> $input */
     public static function fromArray(array $input): self
     {
-        /** @var array<string,mixed> $values */
-        $values = Validator::make($input, [
+        $values = Validator::make($input, self::rules($input))->validate();
+        unset($values['reviewed']);
+        foreach (['commercial_activity', 'registry_required', 'dpo_required'] as $flag) {
+            $values[$flag] = in_array($values[$flag] ?? false, [true, 1, '1'], true);
+        }
+        $values += ['tax_id' => '', 'commercial_registry' => '', 'dpo_contact' => ''];
+        foreach ($values['processing'] as &$processing) {
+            $processing['manual_review'] = in_array($processing['manual_review'] ?? false, [true, 1, '1'], true);
+            if (isset($processing['retention_days'])) {
+                $processing['retention_days'] = (int) $processing['retention_days'];
+            }
+        }
+        unset($processing);
+        foreach ($values['processing'] as $entry) {
+            if ($entry['owner'] === 'accounts' && (! $entry['manual_review'] || isset($entry['retention_days']))) {
+                throw ValidationException::withMessages(['processing' => 'Account retention requires a documented lifecycle criterion and manual_review, without automatic retention_days.']);
+            }
+        }
+        $core = array_values(array_filter($values['processing'], static fn (array $entry): bool => $entry['owner'] === 'core'));
+        if ($core === [] || (int) ($core[0]['retention_days'] ?? 0) < 1) {
+            throw ValidationException::withMessages(['processing' => 'Declare the core security, session and notification processing with an explicit automatic retention in days.']);
+        }
+
+        return new self($values);
+    }
+
+    /** @param array<string,mixed> $input
+     * @return array<string,mixed>
+     */
+    public static function rules(array $input): array
+    {
+        return [
             'company_name' => ['required', 'string', 'max:180'],
             'commercial_activity' => ['sometimes', 'boolean'],
             'registry_required' => ['sometimes', 'boolean'],
@@ -45,29 +75,6 @@ final readonly class LegalCompanyDTO
             'processing.*.recipients' => ['required', 'string', 'max:1000'],
             'processing.*.transfers' => ['required', 'string', 'max:1000'],
             'reviewed' => ['required', 'accepted'],
-        ])->validate();
-        unset($values['reviewed']);
-        foreach (['commercial_activity', 'registry_required', 'dpo_required'] as $flag) {
-            $values[$flag] = in_array($values[$flag] ?? false, [true, 1, '1'], true);
-        }
-        $values += ['tax_id' => '', 'commercial_registry' => '', 'dpo_contact' => ''];
-        foreach ($values['processing'] as &$processing) {
-            $processing['manual_review'] = in_array($processing['manual_review'] ?? false, [true, 1, '1'], true);
-            if (isset($processing['retention_days'])) {
-                $processing['retention_days'] = (int) $processing['retention_days'];
-            }
-        }
-        unset($processing);
-        foreach ($values['processing'] as $entry) {
-            if ($entry['owner'] === 'accounts' && (! $entry['manual_review'] || isset($entry['retention_days']))) {
-                throw ValidationException::withMessages(['processing' => 'Account retention requires a documented lifecycle criterion and manual_review, without automatic retention_days.']);
-            }
-        }
-        $core = array_values(array_filter($values['processing'], static fn (array $entry): bool => $entry['owner'] === 'core'));
-        if ($core === [] || (int) ($core[0]['retention_days'] ?? 0) < 1) {
-            throw ValidationException::withMessages(['processing' => 'Declare the core security, session and notification processing with an explicit automatic retention in days.']);
-        }
-
-        return new self($values);
+        ];
     }
 }

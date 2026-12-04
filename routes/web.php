@@ -96,6 +96,7 @@ use DbCms\Core\Http\Controllers\Install\DatabaseSavePostController;
 use DbCms\Core\Http\Controllers\Install\DatabaseTestPostController;
 use DbCms\Core\Http\Controllers\Install\InstallationAccessGetController;
 use DbCms\Core\Http\Controllers\Install\InstallationAccessPostController;
+use DbCms\Core\Http\Controllers\Install\InstallationDraftPostController;
 use DbCms\Core\Http\Controllers\Install\MigrationGetController;
 use DbCms\Core\Http\Controllers\Install\MigrationsPostController;
 use DbCms\Core\Http\Controllers\Install\RequirementsGetController;
@@ -132,6 +133,7 @@ Route::prefix('install')->middleware(['web', RedirectIfInstalled::class])->group
     Route::get('/migrate', MigrationGetController::class)->name('install.step3');
     Route::post('/migrate/run', MigrationsPostController::class)->name('install.run-migrations');
     Route::get('/admin', AdminGetController::class)->name('install.step4');
+    Route::post('/admin/draft', InstallationDraftPostController::class)->name('install.draft');
     Route::post('/admin/store', AdminStorePostController::class)->name('install.store-admin');
     Route::get('/complete', CompleteGetController::class)->name('install.step5');
 });

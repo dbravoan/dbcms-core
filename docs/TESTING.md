@@ -16,7 +16,7 @@ y ejecuta `npx playwright test --config tests/Browser/playwright.config.mjs <spe
 Elige Chromium con `npx playwright install chromium` o indica el ejecutable en
 `DBCMS_BROWSER_CHROME`.
 Para `install-wizard.spec.mjs`, indica `DBCMS_BROWSER_INSTALLER=1` y el
-código de instalación de esa aplicación mediante `DBCMS_BROWSER_INSTALL_TOKEN`.
+código de instalación de esa aplicación mediante `DBCMS_BROWSER_INSTALL_TOKEN`. Usa una base desechable ya aprovisionada. Cada prueba sustituye el borrador de esa instalación. Añade `DBCMS_BROWSER_PROVISIONED=1` para probar la recuperación desde otra sesión.
 Los [cuatro recorridos de landings con Rich Text](HOW_TO_RICH_TEXT_LANDINGS.md) documentan cómo reproducir las capturas desde backoffice y MCP.
 Las capturas de [clases HTML del tema](HOW_TO_THEME_HTML_CLASSES.md) (`html-class-theme.spec.mjs`) cubren inspector, DOM público y esquema MCP.
 Las llamadas a proveedores se simulan; una comprobación real se informa aparte.

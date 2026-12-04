@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.6
+
+- El asistente recupera la base aprovisionada y guarda en el servidor un borrador cifrado de las cuatro pestañas de configuración. Se puede consultar el progreso y reintentar un aprovisionamiento interrumpido.
+- Privacidad propone los tratamientos de seguridad, contacto y operaciones con plazos editables de 30, 90 y 30 días. El asistente pide la contraseña al finalizar y enlaza los campos pendientes.
+
 ## 0.0.5
 
 - El código de instalación permite recuperar una sesión interrumpida hasta completar el asistente. Al crear la cuenta administradora se retira el código.
