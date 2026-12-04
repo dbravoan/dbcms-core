@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use DbCms\Core\Contracts\Services\InstallationEnvironmentServiceInterface;
 use DbCms\Core\Models\User;
+use Dotenv\Dotenv;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use League\OAuth2\Server\AuthorizationServer;
@@ -53,7 +54,7 @@ test('the completed web installer writes only the two public names to the genera
 
         $this->post(route('install.store-admin'), $payload)->assertRedirectToRoute('install.step5')
             ->assertSessionMissing('install.readme_identity');
-        expect(\Dotenv\Dotenv::parse(File::get(app()->environmentFilePath()))['CMS_INSTALL_TOKEN'])->toBe('');
+        expect(Dotenv::parse(File::get(app()->environmentFilePath()))['CMS_INSTALL_TOKEN'])->toBe('');
         expect(File::get($path))->toContain('## Identidad del sitio', 'Guía &#91;Ágil&#93;', 'Edición &#42;Norte&#42; &#38; &#60;Sur&#62;', 'Texto del proyecto.')
             ->not->toContain('dbcms:site:pending', 'installation.example.invalid', 'new-admin@example.invalid', 'private-password', (string) $payload['company']['contact_email']);
     });
