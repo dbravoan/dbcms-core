@@ -55,12 +55,13 @@ test('final validation reveals an invalid earlier step and never submits it', as
 test('server validation errors reveal the owning step without success or popup events', async () => {
     const {api, events} = runtime();
     const {form, status, button} = formFixture();
-    globalThis.fetch = async () => ({ok:false,json:async () => ({errors:{document:['Archivo no válido']}})});
+    globalThis.fetch = async () => ({ok:false,status:422,json:async () => ({errors:{document:['Archivo no válido']}})});
     await api.submit(form);
     assert.equal(form.dataset.step, '1');
     assert.equal(status.textContent, 'Archivo no válido');
     assert.equal(button.disabled, false);
-    assert.deepEqual(events, []);
+    assert.deepEqual(events.map(event => event.type), ['cms-form-attempted', 'cms-form-failed']);
+    assert.deepEqual(events[1].detail, {slug:'test',reason:'validation'});
 });
 
 test('multipart submission emits success and popup actions only after server success', async () => {
@@ -76,12 +77,12 @@ test('multipart submission emits success and popup actions only after server suc
     };
     const pending = api.submit(form);
     assert.equal(button.disabled, true);
-    assert.deepEqual(events, []);
+    assert.deepEqual(events.map(event => event.type), ['cms-form-attempted']);
     finish({ok:true,json:async () => ({success:true,message:'Recibido',submission_id:9,actions:[{type:'close_popup',target:'lead'},{type:'open_popup',target:'thanks'},{type:'redirect',target:'/gracias'}]})});
     await pending;
-    assert.deepEqual(events.map(event => event.type), ['cms-form-submitted','cms-overlay-close','cms-overlay-open']);
-    assert.deepEqual(events[0].detail, {id:4,slug:'test',submission_id:9});
-    assert.deepEqual(events[1].detail, {id:'lead'});
+    assert.deepEqual(events.map(event => event.type), ['cms-form-attempted','cms-form-submitted','cms-overlay-close','cms-overlay-open']);
+    assert.deepEqual(events[1].detail, {id:4,slug:'test',submission_id:9});
+    assert.deepEqual(events[2].detail, {id:'lead'});
     assert.deepEqual(redirects, ['/gracias']);
     assert.equal(button.disabled, false);
 });
@@ -91,7 +92,8 @@ test('network failures emit no successful submission and unsafe redirects are ig
     const {form, status} = formFixture();
     globalThis.fetch = async () => {throw new Error('Network failed');};
     await api.submit(form);
-    assert.deepEqual(events, []);
+    assert.deepEqual(events.map(event => event.type), ['cms-form-attempted', 'cms-form-failed']);
+    assert.deepEqual(events[1].detail, {slug:'test',reason:'network'});
     assert.match(status.textContent, /No se pudo enviar/);
     api.complete({}, [{type:'redirect',target:'//attacker.example'},{type:'redirect',target:'/\\attacker.example'},{type:'redirect',target:'/%2f%2fattacker.example'}]);
     assert.deepEqual(redirects, []);

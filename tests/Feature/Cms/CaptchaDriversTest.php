@@ -112,10 +112,14 @@ test('the recaptcha score threshold decides the outcome', function (): void {
 
     Http::fake([
         'www.google.com/recaptcha/api/siteverify' => Http::sequence()
-            ->push(['success' => true, 'score' => 0.9])
-            ->push(['success' => true, 'score' => 0.1])
+            ->push(['success' => true, 'score' => 0.9, 'action' => 'submit', 'hostname' => request()->getHost()])
+            ->push(['success' => true, 'score' => 0.1, 'action' => 'submit', 'hostname' => request()->getHost()])
             ->push(['success' => false])
-            ->push(['success' => true, 'score' => 0.6]),
+            ->push(['success' => true, 'score' => 0.6, 'action' => 'submit', 'hostname' => request()->getHost()])
+            ->push(['success' => true, 'hostname' => request()->getHost(), 'action' => 'submit'])
+            ->push(['success' => true, 'score' => 0.9, 'hostname' => 'other.example', 'action' => 'submit'])
+            ->push(['success' => true, 'score' => 0.9, 'hostname' => request()->getHost(), 'action' => 'other'])
+            ->push(['success' => true, 'score' => 0.9, 'hostname' => request()->getHost(), 'action' => 'submit', 'error-codes' => ['timeout-or-duplicate']]),
     ]);
 
     expect($service->verifyExternal('recaptcha', 'token'))->toBeTrue();
@@ -123,7 +127,9 @@ test('the recaptcha score threshold decides the outcome', function (): void {
     expect($service->verifyExternal('recaptcha', 'token'))->toBeFalse();
 
     setCaptchaSettings(['min_score' => '0.8']);
-    expect($service->verifyExternal('recaptcha', 'token'))->toBeFalse();
+    foreach (['low-score', 'missing-score', 'wrong-host', 'wrong-action', 'expired-or-reused'] as $token) {
+        expect($service->verifyExternal('recaptcha', $token))->toBeFalse();
+    }
 });
 
 test('turnstile verifies through the cloudflare endpoint', function (): void {
@@ -154,7 +160,7 @@ test('the both driver passes when either provider verifies', function (): void {
 
     Http::fake([
         'www.google.com/recaptcha/api/siteverify' => Http::sequence()
-            ->push(['success' => true, 'score' => 0.9])
+            ->push(['success' => true, 'score' => 0.9, 'action' => 'submit', 'hostname' => request()->getHost()])
             ->push(['success' => false]),
     ]);
 
@@ -185,7 +191,7 @@ test('a submission is validated against the active external driver', function ()
     expect(FormSubmission::count())->toBe(0);
 
     // With a valid token it goes through.
-    Http::fake(['www.google.com/recaptcha/api/siteverify' => Http::response(['success' => true, 'score' => 0.9])]);
+    Http::fake(['www.google.com/recaptcha/api/siteverify' => Http::response(['success' => true, 'score' => 0.9, 'action' => 'submit', 'hostname' => request()->getHost()])]);
 
     $receipt = app(CookieConsentService::class)->record(['external' => true]);
     $this->withUnencryptedCookie('cms_cookie_consent', $receipt['id'])->post('/forms/contacto/submit', ['nombre' => 'Ana', 'g-recaptcha-response' => 'token'])
@@ -199,7 +205,11 @@ test('the csp allows the external provider frames only while its driver is activ
     CmsFixtures::home();
     setCaptchaSettings(['driver' => 'recaptcha', 'site_key' => 'SITE', 'secret_key' => 'SECRET']);
 
-    $policy = (string) $this->get('/es/es')->assertOk()->headers->get('Content-Security-Policy');
+    $unapproved = (string) $this->get('/es/es')->assertOk()->headers->get('Content-Security-Policy');
+    expect($unapproved)->not->toContain('https://www.google.com');
+    $receipt = app(CookieConsentService::class)->record(['external' => true]);
+    $policy = (string) $this->withUnencryptedCookie('cms_cookie_consent', $receipt['id'])
+        ->get('/es/es')->assertOk()->headers->get('Content-Security-Policy');
 
     expect($policy)->toContain("frame-src 'self' https://www.google.com")
         ->and($policy)->toContain('connect-src')->toContain('https://www.google.com');

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.8
+
+- El CAPTCHA de Google espera al token antes de enviar el formulario y conserva la alternativa local. La verificación comprueba la acción, el dominio y la puntuación. Los orígenes externos se habilitan con consentimiento vigente.
+
 ## 0.0.7
 
 - La pestaña Privacidad utiliza las tarjetas, los pesos tipográficos y los campos de los pasos anteriores. En escritorio el plazo se alinea con cada tratamiento y en móvil queda debajo de su descripción.

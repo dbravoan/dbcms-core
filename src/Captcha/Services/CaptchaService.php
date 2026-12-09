@@ -190,7 +190,7 @@ class CaptchaService implements ContentSecurityPolicyContributorInterface
      *
      * @param  array<string, mixed>  $input
      */
-    public function verifyRequest(array $input, ?string $ip = null): bool
+    public function verifyRequest(array $input, ?string $ip = null, string $action = 'submit'): bool
     {
         foreach ($this->activeDrivers() as $driver) {
             if ($driver === self::DRIVER_INTERNAL) {
@@ -206,7 +206,7 @@ class CaptchaService implements ContentSecurityPolicyContributorInterface
 
             $token = $input['g-recaptcha-response'] ?? $input['cf-turnstile-response'] ?? null;
 
-            if (is_string($token) && $token !== '' && $this->verifyExternal($driver, $token, $ip)) {
+            if (is_string($token) && $token !== '' && $this->verifyExternal($driver, $token, $ip, $action)) {
                 return true;
             }
         }
@@ -217,7 +217,7 @@ class CaptchaService implements ContentSecurityPolicyContributorInterface
     /**
      * Verify a widget token against Google reCAPTCHA / Cloudflare Turnstile.
      */
-    public function verifyExternal(string $driver, string $token, ?string $ip = null): bool
+    public function verifyExternal(string $driver, string $token, ?string $ip = null, string $action = 'submit'): bool
     {
         $secret = $this->secretKey();
 
@@ -232,6 +232,7 @@ class CaptchaService implements ContentSecurityPolicyContributorInterface
         try {
             $response = Http::asForm()
                 ->timeout(5)
+                ->withoutRedirecting()
                 ->post($endpoint, array_filter([
                     'secret' => $secret,
                     'response' => $token,
@@ -248,16 +249,18 @@ class CaptchaService implements ContentSecurityPolicyContributorInterface
         /** @var array<string, mixed> $payload */
         $payload = (array) $response->json();
 
-        if (($payload['success'] ?? false) !== true) {
+        if (($payload['success'] ?? false) !== true || ! empty($payload['error-codes'])) {
             return false;
         }
 
         // reCAPTCHA v3 is score-based.
         if ($driver === self::DRIVER_RECAPTCHA) {
-            $score = (float) ($payload['score'] ?? 1.0);
+            $score = $payload['score'] ?? null;
             $minimum = (float) core_setting('captcha', 'min_score', 0.5);
 
-            return $score >= $minimum;
+            return (is_float($score) || is_int($score)) && $score >= $minimum && $score <= 1
+                && ($payload['action'] ?? null) === $action
+                && ($payload['hostname'] ?? null) === request()->getHost();
         }
 
         return true;
@@ -269,7 +272,7 @@ class CaptchaService implements ContentSecurityPolicyContributorInterface
      * Scripts are covered by the CSP nonce + `strict-dynamic`; only frames and
      * network calls need host allowlists.
      *
-     * @return array{frame: array<int, string>, connect: array<int, string>}
+     * @return array{frame: list<string>, connect: list<string>}
      */
     public function cspOrigins(): array
     {
@@ -316,13 +319,20 @@ class CaptchaService implements ContentSecurityPolicyContributorInterface
         return $this->hasExternalKeys();
     }
 
+    private function externalAllowed(): bool
+    {
+        return ! request()->attributes->getBoolean('cms.editorial_preview')
+            && app(LegalPageService::class)->canCollect('captcha', true)
+            && app(CookieConsentService::class)->hasConsent('external');
+    }
+
     public function connectOrigins(): array
     {
-        return $this->isEnabled() ? array_values($this->cspOrigins()['connect']) : [];
+        return $this->externalAllowed() ? $this->cspOrigins()['connect'] : [];
     }
 
     public function frameOrigins(): array
     {
-        return $this->isEnabled() ? array_values($this->cspOrigins()['frame']) : [];
+        return $this->externalAllowed() ? $this->cspOrigins()['frame'] : [];
     }
 }

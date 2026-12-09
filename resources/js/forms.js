@@ -1,5 +1,8 @@
+import { installNativeCaptcha, prepareCaptcha } from './captcha.js';
+
 export default function registerForms() {
     if (window.dbCmsForms) return;
+    installNativeCaptcha();
     const preview = () => document.documentElement?.hasAttribute('data-cms-preview') === true;
     const all = (root, selector) => Array.from(root.querySelectorAll(selector));
     const steps = form => all(form, '[data-form-step]');
@@ -59,11 +62,20 @@ export default function registerForms() {
         const button = form.querySelector('[type="submit"]');
         if (button) button.disabled = true;
         try {
+            window.dispatchEvent(new CustomEvent('cms-form-attempted', { detail: { slug: form.dataset.cmsForm } }));
+            if (form.querySelector('[data-cms-recaptcha]') && !await prepareCaptcha(form)) {
+                window.dispatchEvent(new CustomEvent('cms-form-failed', { detail: { slug: form.dataset.cmsForm, reason: 'antispam' } }));
+                return;
+            }
             const response = await fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
             const result = await response.json();
             if (!response.ok || !result.success) {
                 const errors = result.errors || {};
                 const keys = Object.keys(errors);
+                const reason = response.status === 429 ? 'rate_limit'
+                    : keys.some(key => /captcha|spam/.test(key)) ? 'antispam'
+                    : response.status === 422 ? 'validation' : 'server';
+                window.dispatchEvent(new CustomEvent('cms-form-failed', { detail: { slug: form.dataset.cmsForm, reason } }));
                 const pageIndex = pages.findIndex(page => all(page, '[name]').some(control => keys.includes(control.name)));
                 if (pageIndex >= 0) showStep(form, pageIndex);
                 if (status) { status.textContent = Object.values(errors).flat().join(' ') || result.message || 'No se pudo enviar el formulario.'; status.focus(); }
@@ -72,6 +84,7 @@ export default function registerForms() {
             if (status) { status.textContent = result.message || ''; status.focus(); }
             complete({ id: Number(form.dataset.formId), slug: form.dataset.cmsForm, submission_id: result.submission_id }, result.actions || []);
         } catch (_) {
+            window.dispatchEvent(new CustomEvent('cms-form-failed', { detail: { slug: form.dataset.cmsForm, reason: 'network' } }));
             if (status) { status.textContent = 'No se pudo enviar el formulario. Inténtalo de nuevo.'; status.focus(); }
         } finally {
             form.dataset.submitting = 'false';
